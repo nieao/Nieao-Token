@@ -263,6 +263,26 @@ def monitor_config(
     }}
 
 
+@app.get("/api/guide/sessions")
+def guide_sessions(project: str = Query(""), n: int = Query(30)):
+    """指导器：列最近会话（供指导页选择）"""
+    from analyzer import list_sessions
+    return {"sessions": list_sessions(project=project, limit=n)}
+
+
+@app.get("/api/guide/analyze")
+def guide_analyze(session: str = Query(...)):
+    """指导器：单会话完整诊断（KPI + 分级建议）"""
+    from analyzer import analyze_session
+    from insights import diagnose
+    a = analyze_session(session)
+    if not a:
+        return {"error": "未找到会话"}
+    if a.get("empty"):
+        return {"error": "会话无 usage 数据", "analysis": a}
+    return {"analysis": a, "diagnosis": diagnose(a)}
+
+
 @app.post("/api/refresh")
 def refresh():
     _do_scan()

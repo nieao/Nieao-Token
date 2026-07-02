@@ -43,6 +43,40 @@ monitor/
   watcher.py    # 常驻轮询：活跃文件 → tail → 检测 → 告警 → /api/live 快照
 ```
 
+### Token 指导器（v0.2）
+
+事后复盘"某会话/某单句花在哪、是否合理、怎么省"，三种入口共用一套消息级解析内核：
+
+- **看板「指导」页**：选一个会话 → 效率评级 A~F + 6 项 KPI + 分级诊断建议 + 最烧单句
+- **CLI**（`backend/cli.py`）：
+  ```
+  python cli.py sessions [--project X]      # 列最近会话
+  python cli.py query <会话前缀>             # 一行速览
+  python cli.py analyze <会话前缀> [--llm]   # 完整诊断，--llm 加 haiku 人话叙述
+  python cli.py explain <会话前缀> --last    # 单句(turn)成本拆解
+  python cli.py project <名字>               # 项目级汇总
+  ```
+- **MCP**（`backend/mcp_server.py`）：让 Claude 在任意会话里**自查自省**。注册一次：
+  ```
+  claude mcp add nieao-token -s user -- python "E:/claude code/Nieao-Token/backend/mcp_server.py"
+  ```
+  工具：`token_current`（自查当前会话）/ `token_analyze` / `token_explain` / `token_sessions` / `token_project`
+
+**核心 KPI（第一性原理，锚定 Claude Code 计费机制）**：
+- **命中率**（官方口径）= `cache_read / (cache_read + cache_write)`——打了缓存的部分真复用了多少
+- **覆盖率** = 可缓存输入 / 全部输入；**缓存抖动** = 写/读，高=前缀频繁失效（>5min 过期 / 换模型 / compact）
+- **换模型次数**、**缓存写尖峰**（compact/resume/升级全量重算）、**agent 成本占比**、**每 turn 均价**
+
+**诊断规则**锚定四杠杆：① 命中率 ② 缓存抖动（含官方 8 大缓存杀手归因）③ 上下文膨胀（/clear · 子代理隔离）④ 模型档 + 冗余（opus 干机械活 · 反复读大文件）。建议均标"粗估"，口径为趋势/相对参考、非账单精确。
+
+```
+analyzer.py   # 消息级复盘：按 turn 切单句成本 + 会话 KPI + Top消耗 + 上下文膨胀
+              # 全局 message.id 去重（修 ccusage #913 侧链重放双算）
+insights.py   # 规则引擎：分级 findings + 省钱建议 + 效率评级
+cli.py        # 五命令 CLI（analyze --llm 走本地 haiku 叙述）
+mcp_server.py # FastMCP：5 工具让 Claude 自查 token（返回紧凑摘要）
+```
+
 ## 架构
 
 ```

@@ -120,7 +120,34 @@
   .thresh label { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--dim); margin-bottom: 9px; align-items: center; }
   .thresh input { width: 108px; background: var(--bg); border: 1px solid var(--card-border); color: var(--text); border-radius: 6px; padding: 4px 8px; font: inherit; font-size: 11.5px; }
   .empty { color: var(--dimmer); font-size: 12px; padding: 24px; text-align: center; }
-  @media (max-width: 1100px) { .cards { grid-template-columns: repeat(2, 1fr); } .charts { grid-template-columns: 1fr; } #live .lgrid { grid-template-columns: 1fr; } }
+  /* ── 指导页 ── */
+  #guide .gbar { display: flex; gap: 12px; align-items: center; margin-bottom: 18px; }
+  #guide select { min-width: 360px; }
+  .grade-badge { display: inline-flex; align-items: center; justify-content: center; width: 54px; height: 54px; border-radius: 14px; font-size: 26px; font-weight: 800; }
+  .grade-A, .grade-B { background: rgba(74,222,128,.14); color: var(--green); }
+  .grade-C { background: rgba(245,165,36,.16); color: #f5a524; }
+  .grade-D, .grade-F { background: rgba(248,113,113,.14); color: var(--down); }
+  .g-headline { font-size: 15px; font-weight: 700; color: var(--text); }
+  .g-sub { font-size: 12px; color: var(--dim); margin-top: 3px; }
+  .kpi-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-bottom: 18px; }
+  .kpi { background: var(--card); border: 1px solid var(--card-border); border-radius: 10px; padding: 12px 14px; }
+  .kpi .k-label { font-size: 11px; color: var(--dim); margin-bottom: 6px; }
+  .kpi .k-val { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .finding { background: var(--card); border: 1px solid var(--card-border); border-left-width: 3px; border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; }
+  .finding.high { border-left-color: var(--down); }
+  .finding.warn { border-left-color: #f5a524; }
+  .finding.info { border-left-color: var(--dimmer); }
+  .f-head { display: flex; justify-content: space-between; align-items: center; }
+  .f-title { font-size: 13px; font-weight: 700; color: var(--text); }
+  .f-lever { font-size: 10.5px; color: var(--blue); background: rgba(96,165,250,.1); padding: 2px 8px; border-radius: 10px; }
+  .f-detail { font-size: 12px; color: var(--dim); margin-top: 6px; line-height: 1.7; }
+  .f-sug { font-size: 12px; color: var(--text); margin-top: 6px; }
+  .f-save { color: var(--green); font-size: 11px; }
+  .g-note { font-size: 10.5px; color: var(--dimmer); margin-top: 16px; line-height: 1.7; }
+  .g-turns { margin-top: 8px; }
+  .g-turn { display: flex; gap: 12px; font-size: 12px; padding: 7px 0; border-bottom: 1px solid var(--card-border); color: var(--dim); }
+  .g-turn .tc { color: var(--green); font-variant-numeric: tabular-nums; min-width: 64px; }
+  @media (max-width: 1100px) { .cards { grid-template-columns: repeat(2, 1fr); } .charts { grid-template-columns: 1fr; } #live .lgrid { grid-template-columns: 1fr; } .kpi-row { grid-template-columns: repeat(3, 1fr); } }
 </style>
 </head>
 <body>
@@ -130,6 +157,7 @@
     <div class="tabs">
       <button class="tabbtn active" data-tab="dash">看板</button>
       <button class="tabbtn" data-tab="live">实时监控<span class="livedot"></span></button>
+      <button class="tabbtn" data-tab="guide">指导</button>
     </div>
   </div>
   <div style="display:flex;align-items:center">
@@ -217,6 +245,14 @@
       </div>
     </div>
   </div>
+</div>
+<div id="guide" style="display:none">
+  <div class="gbar">
+    <span class="flabel" style="width:auto">◎ 会话</span>
+    <select id="guide-sel"><option value="">选择要诊断的会话…</option></select>
+    <span class="scan-info" id="guide-hint">选一个会话，看它花在哪、是否合理、怎么省</span>
+  </div>
+  <div id="guide-body"></div>
 </div>
 <div id="tip"></div>
 
@@ -493,15 +529,70 @@ $('#th-save').addEventListener('click', async () => {
   loadLive();
 });
 
+// ── 指导页 ──
+let guideLoaded = false;
+async function loadGuideSessions() {
+  if (guideLoaded) return;
+  let d; try { d = await (await fetch('/api/guide/sessions?n=40')).json(); } catch { return; }
+  const sel = $('#guide-sel');
+  d.sessions.forEach(s => {
+    const o = document.createElement('option');
+    o.value = s.session;
+    o.textContent = `${s.session.slice(0,8)} · ${s.project}`;
+    sel.appendChild(o);
+  });
+  guideLoaded = true;
+}
+async function renderGuide(session) {
+  const body = $('#guide-body');
+  if (!session) { body.innerHTML = ''; return; }
+  body.innerHTML = '<div class="empty">分析中…</div>';
+  let d; try { d = await (await fetch('/api/guide/analyze?session=' + encodeURIComponent(session))).json(); } catch { body.innerHTML = '<div class="empty">分析失败</div>'; return; }
+  if (d.error) { body.innerHTML = `<div class="empty">${esc(d.error)}</div>`; return; }
+  const a = d.analysis, g = d.diagnosis, t = a.totals, k = a.kpis, c = a.counts;
+  const md = a.model_dist.filter(m => m.model !== '<synthetic>' && m.share > 0).map(m => `${m.model.replace('claude-','')} ${m.share}%`).join(' · ');
+  const kpis = [
+    ['命中率', k.cache_hit_rate + '%'], ['覆盖率', k.cache_coverage + '%'],
+    ['缓存抖动', k.cache_churn ?? '—'], ['换模型', k.model_switches + '次'],
+    ['每turn均价', '$' + k.cost_per_turn], ['agent占比', k.agent_cost_share + '%'],
+  ];
+  const findings = g.findings.map(f => `
+    <div class="finding ${f.severity}">
+      <div class="f-head"><span class="f-title">${esc(f.title)}</span>
+        <span>${f.est_saving ? `<span class="f-save">~省$${f.est_saving}</span> ` : ''}<span class="f-lever">${esc(f.lever)}</span></span></div>
+      <div class="f-detail">${esc(f.detail)}</div>
+      ${f.suggestion ? `<div class="f-sug">💡 ${esc(f.suggestion)}</div>` : ''}
+    </div>`).join('');
+  const turns = a.top_turns.map(tr => `
+    <div class="g-turn"><span class="tc">$${tr.cost.toFixed(4)}</span>
+      <span style="color:var(--dimmer)">#${tr.idx} · ${tr.msgs}msgs/${tr.tool_calls}tools</span>
+      <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(tr.preview)}</span></div>`).join('');
+  body.innerHTML = `
+    <div class="gbar" style="margin-bottom:16px">
+      <div class="grade-badge grade-${g.grade}">${g.grade}</div>
+      <div><div class="g-headline">${esc(g.headline)}</div>
+        <div class="g-sub">${a.project} · ${a.span.hours}h · 成本 $${t.cost} · ${c.user_turns} turns / ${c.assistant_msgs} msgs / ${c.agents} agents · ${esc(md)}</div></div>
+    </div>
+    <div class="kpi-row">${kpis.map(([l,v]) => `<div class="kpi"><div class="k-label">${l}</div><div class="k-val">${v}</div></div>`).join('')}</div>
+    <div class="panel-title" style="margin-bottom:10px">诊断与建议</div>
+    ${findings || '<div class="empty">无明显问题</div>'}
+    <div class="panel-title" style="margin:18px 0 4px">最烧的单句</div>
+    <div class="g-turns">${turns}</div>
+    <div class="g-note">${esc(g.note)}</div>`;
+}
+$('#guide-sel').addEventListener('change', e => renderGuide(e.target.value));
+
 function switchTab(t) {
   document.querySelectorAll('.tabbtn').forEach(x => x.classList.toggle('active', x.dataset.tab === t));
-  const isLive = t === 'live';
+  const isLive = t === 'live', isGuide = t === 'guide';
   $('#live').style.display = isLive ? '' : 'none';
-  document.querySelector('.filters').style.display = isLive ? 'none' : '';
-  $('#dash').style.display = (!isLive && state.data) ? '' : 'none';
-  $('#loading').style.display = (!isLive && !state.data) ? '' : 'none';
+  $('#guide').style.display = isGuide ? '' : 'none';
+  document.querySelector('.filters').style.display = (isLive || isGuide) ? 'none' : '';
+  $('#dash').style.display = (t === 'dash' && state.data) ? '' : 'none';
+  $('#loading').style.display = (t === 'dash' && !state.data) ? '' : 'none';
   if (isLive) { loadLive(); liveTimer = setInterval(loadLive, 4000); }
   else { clearInterval(liveTimer); liveTimer = null; }
+  if (isGuide) loadGuideSessions();
 }
 document.querySelectorAll('.tabbtn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
 </script>
