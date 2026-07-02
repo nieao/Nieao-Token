@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nieao-Token · 使用量看板</title>
+<style>
+  :root {
+    --bg: #0a0a0b;
+    --card: #151517;
+    --card-border: #232326;
+    --text: #f2f2f2;
+    --dim: #8a8a93;
+    --dimmer: #55555e;
+    --green: #4ade80;
+    --blue: #60a5fa;
+    --up: #4ade80;
+    --down: #f87171;
+    --bar-out: #f2f2f2;
+    --bar-in: #7a7a85;
+    --bar-cache: #35353c;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: "JetBrains Mono", "Cascadia Code", ui-monospace, Consolas, "Microsoft YaHei", monospace;
+    min-height: 100vh; padding: 28px 32px 60px;
+  }
+  header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px; }
+  h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.5px; }
+  h1 span { color: var(--green); }
+  .hdr-btns { display: flex; gap: 8px; }
+  .hbtn {
+    background: var(--card); border: 1px solid var(--card-border); color: var(--text);
+    padding: 8px 16px; border-radius: 8px; font-size: 13px; cursor: pointer; font-family: inherit;
+  }
+  .hbtn:hover { border-color: var(--dim); }
+  .scan-info { color: var(--dimmer); font-size: 11px; margin-left: 12px; }
+
+  .filters { display: flex; flex-direction: column; gap: 10px; margin-bottom: 22px; }
+  .frow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .flabel { color: var(--dimmer); font-size: 12px; width: 52px; }
+  .chip {
+    background: transparent; border: none; color: var(--dim); padding: 5px 13px;
+    border-radius: 999px; font-size: 12.5px; cursor: pointer; font-family: inherit;
+  }
+  .chip.active { background: var(--text); color: var(--bg); font-weight: 700; }
+  .chip:hover:not(.active) { color: var(--text); }
+  select {
+    background: var(--card); border: 1px solid var(--card-border); color: var(--dim);
+    padding: 5px 10px; border-radius: 8px; font-size: 12px; font-family: inherit; max-width: 260px;
+  }
+
+  .cards { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 12px; }
+  .card {
+    background: var(--card); border: 1px solid var(--card-border); border-radius: 12px;
+    padding: 16px 18px; min-height: 92px; position: relative;
+  }
+  .card .label { color: var(--dim); font-size: 12.5px; margin-bottom: 10px; }
+  .card .delta { position: absolute; top: 16px; right: 16px; font-size: 11px; color: var(--dimmer); }
+  .card .delta.up { color: var(--up); } .card .delta.down { color: var(--down); }
+  .card .value { font-size: 25px; font-weight: 800; letter-spacing: -0.5px; }
+  .card .value.green { color: var(--green); }
+  .card .value.blue { color: var(--blue); }
+  .card .value.dim { color: var(--dimmer); }
+
+  .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; }
+  .panel {
+    background: var(--card); border: 1px solid var(--card-border); border-radius: 12px;
+    padding: 18px 20px;
+  }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  .panel-title { font-size: 13.5px; color: var(--text); font-weight: 700; }
+  .legend { display: flex; gap: 12px; font-size: 11px; color: var(--dim); align-items: center; }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; }
+  .toggle { display: flex; background: var(--bg); border-radius: 8px; padding: 2px; }
+  .tbtn {
+    background: transparent; border: none; color: var(--dimmer); font-size: 11.5px;
+    padding: 4px 12px; border-radius: 6px; cursor: pointer; font-family: inherit;
+  }
+  .tbtn.active { background: var(--text); color: var(--bg); font-weight: 700; }
+
+  #trend-svg, #heat-svg { width: 100%; display: block; }
+  .bar { cursor: pointer; }
+  .heat-cell { rx: 2.5px; cursor: pointer; }
+  .axis { fill: var(--dimmer); font-size: 10px; font-family: inherit; }
+
+  #tip {
+    position: fixed; pointer-events: none; background: #1e1e22; border: 1px solid var(--card-border);
+    padding: 8px 12px; border-radius: 8px; font-size: 11.5px; z-index: 99; display: none;
+    line-height: 1.7; white-space: nowrap; box-shadow: 0 8px 30px rgba(0,0,0,.5);
+  }
+  #loading { color: var(--dimmer); font-size: 13px; padding: 40px; text-align: center; }
+  .est-note { color: var(--dimmer); font-size: 10.5px; margin-top: 14px; }
+  @media (max-width: 1100px) { .cards { grid-template-columns: repeat(2, 1fr); } .charts { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Nieao<span>-</span>Token</h1>
+  <div style="display:flex;align-items:center">
+    <span class="scan-info" id="scan-info"></span>
+    <div class="hdr-btns"><button class="hbtn" id="refresh-btn">同步数据</button></div>
+  </div>
+</header>
+
+<div class="filters">
+  <div class="frow">
+    <span class="flabel">◷ 日期</span>
+    <div id="range-chips"></div>
+  </div>
+  <div class="frow">
+    <span class="flabel">▽ 筛选</span>
+    <select id="model-sel"><option value="">模型 全部</option></select>
+    <select id="project-sel"><option value="">项目 全部</option></select>
+  </div>
+</div>
+
+<div id="loading">正在扫描本机 Claude Code 会话记录…</div>
+<div id="dash" style="display:none">
+  <div class="cards" id="cards-row1"></div>
+  <div class="cards" id="cards-row2"></div>
+
+  <div class="charts">
+    <div class="panel">
+      <div class="panel-head">
+        <span class="panel-title">〰 每日趋势</span>
+        <div style="display:flex;gap:14px;align-items:center">
+          <span class="legend" id="trend-legend">
+            <span><i style="background:var(--bar-out)"></i>输出</span>
+            <span><i style="background:var(--bar-in)"></i>输入</span>
+            <span><i style="background:var(--bar-cache)"></i>缓存</span>
+          </span>
+          <div class="toggle" id="trend-toggle">
+            <button class="tbtn active" data-m="tokens">Token</button>
+            <button class="tbtn" data-m="cost">费用</button>
+            <button class="tbtn" data-m="time">时长</button>
+          </div>
+        </div>
+      </div>
+      <svg id="trend-svg" height="260"></svg>
+    </div>
+    <div class="panel">
+      <div class="panel-head">
+        <span class="panel-title">▦ 分时活跃</span>
+        <div class="toggle" id="heat-toggle">
+          <button class="tbtn active" data-m="tokens">Token</button>
+          <button class="tbtn" data-m="cost">费用</button>
+          <button class="tbtn" data-m="time">时长</button>
+        </div>
+      </div>
+      <svg id="heat-svg" height="260"></svg>
+      <div style="display:flex;justify-content:flex-end;align-items:center;gap:4px;margin-top:6px">
+        <span class="axis" style="font-size:10px;color:var(--dimmer)">少</span>
+        <span id="heat-scale"></span>
+        <span class="axis" style="font-size:10px;color:var(--dimmer)">多</span>
+      </div>
+    </div>
+  </div>
+  <div class="est-note" id="est-note"></div>
+</div>
+<div id="tip"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const state = { range: '30d', model: '', project: '', trendMode: 'tokens', heatMode: 'tokens', data: null };
+const RANGES = [['today','今天'],['24h','24H'],['7d','7D'],['30d','30D'],['90d','90D'],['all','全部']];
+
+// ── 数字格式化：3.1B / 17.3M / 480.6K ──
+function fmtNum(n) {
+  if (n >= 1e9) return (n/1e9).toFixed(1) + 'B';
+  if (n >= 1e6) return (n/1e6).toFixed(1) + 'M';
+  if (n >= 1e3) return (n/1e3).toFixed(1) + 'K';
+  return String(Math.round(n));
+}
+function fmtMoney(n) { return '$' + n.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2}); }
+function fmtDur(min) {
+  if (min >= 60) { const h = Math.floor(min/60); return h + 'h ' + Math.round(min%60) + 'm'; }
+  return Math.round(min) + 'm';
+}
+function fmtHours(h) {
+  const hh = Math.floor(h); const mm = Math.round((h-hh)*60);
+  return hh + 'h ' + mm + 'm';
+}
+function fmtDelta(d) {
+  if (d === null || d === undefined) return '';
+  return (d >= 0 ? '+' : '') + d.toFixed(1) + '%';
+}
+
+// ── 渲染统计卡 ──
+function renderCards(s, deltas) {
+  const cards1 = [
+    { label: '预估费用 ⓘ', value: fmtMoney(s.cost), cls: 'green', d: deltas.cost, tip: 'API 等值费用（calculate 口径）' },
+    { label: '总 Token', value: fmtNum(s.total_tokens), d: deltas.total_tokens },
+    { label: '输入 Token', value: fmtNum(s.input_tokens), d: deltas.input_tokens },
+    { label: '输出 Token', value: fmtNum(s.output_tokens), d: deltas.output_tokens },
+    { label: '缓存 Token', value: fmtNum(s.cache_tokens), cls: 'dim', d: deltas.cache_tokens },
+  ];
+  const cards2 = [
+    { label: '活跃时长 ⓘ', value: fmtDur(s.active_minutes), cls: 'blue', d: deltas.active_minutes, tip: '有事件发生的分钟数合计' },
+    { label: '总时长 ⓘ', value: fmtHours(s.span_hours), d: deltas.span_hours, tip: '各会话首尾跨度合计（含并行会话）' },
+    { label: '会话数', value: s.sessions.toLocaleString(), d: deltas.sessions },
+    { label: '总消息数', value: s.messages.toLocaleString(), d: deltas.messages },
+    { label: '用户消息数', value: s.user_messages.toLocaleString(), d: deltas.user_messages },
+  ];
+  const html = c => `<div class="card" ${c.tip?`title="${c.tip}"`:''}>
+      <div class="label">${c.label}</div>
+      ${c.d!==null&&c.d!==undefined?`<div class="delta ${c.d>=0?'up':'down'}">${fmtDelta(c.d)}</div>`:''}
+      <div class="value ${c.cls||''}">${c.value}</div>
+    </div>`;
+  $('#cards-row1').innerHTML = cards1.map(html).join('');
+  $('#cards-row2').innerHTML = cards2.map(html).join('');
+}
+
+// ── 每日趋势（堆叠柱） ──
+function renderTrend() {
+  const svg = $('#trend-svg'), trend = state.data.trend, mode = state.trendMode;
+  const W = svg.clientWidth || 560, H = 260, padL = 56, padB = 26, padT = 14;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  $('#trend-legend').style.display = mode === 'tokens' ? 'flex' : 'none';
+  if (!trend.length) { svg.innerHTML = `<text class="axis" x="${W/2}" y="${H/2}" text-anchor="middle">该时段无数据</text>`; return; }
+
+  const val = d => mode === 'cost' ? d.cost : mode === 'time' ? d.active_min : (d.input + d.output + d.cache);
+  const maxV = Math.max(...trend.map(val), 1);
+  const bw = Math.min(30, (W - padL - 8) / trend.length * 0.72);
+  const step = (W - padL - 8) / trend.length;
+  const fmtY = mode === 'cost' ? fmtMoney : mode === 'time' ? fmtDur : (n => fmtNum(n));
+
+  let els = `<text class="axis" x="${padL-8}" y="${padT+8}" text-anchor="end">${fmtY(maxV)}</text>
+             <text class="axis" x="${padL-8}" y="${H-padB}" text-anchor="end">0</text>`;
+  trend.forEach((d, i) => {
+    const x = padL + i * step + (step - bw) / 2;
+    const totalH = (H - padB - padT) * val(d) / maxV;
+    const y0 = H - padB;
+    const label = d.date.slice(5).replace('-', '/');
+    if (mode === 'tokens') {
+      const t = d.input + d.output + d.cache;
+      const hOut = t ? totalH * d.output / t : 0, hIn = t ? totalH * d.input / t : 0, hCache = t ? totalH * d.cache / t : 0;
+      els += `<g class="bar" data-i="${i}">
+        <rect x="${x}" y="${y0-hCache}" width="${bw}" height="${hCache}" fill="var(--bar-cache)"/>
+        <rect x="${x}" y="${y0-hCache-hIn}" width="${bw}" height="${hIn}" fill="var(--bar-in)"/>
+        <rect x="${x}" y="${y0-hCache-hIn-hOut}" width="${bw}" height="${hOut}" fill="var(--bar-out)" rx="1.5"/>
+      </g>`;
+    } else {
+      const color = mode === 'cost' ? 'var(--green)' : 'var(--blue)';
+      els += `<g class="bar" data-i="${i}"><rect x="${x}" y="${y0-totalH}" width="${bw}" height="${totalH}" fill="${color}" rx="1.5"/></g>`;
+    }
+    const every = Math.ceil(trend.length / 15);
+    if (i % every === 0) els += `<text class="axis" x="${x+bw/2}" y="${H-8}" text-anchor="middle">${label}</text>`;
+  });
+  svg.innerHTML = els;
+
+  svg.querySelectorAll('.bar').forEach(g => {
+    g.addEventListener('mousemove', e => {
+      const d = trend[+g.dataset.i];
+      showTip(e, `<b>${d.date}</b><br>Token: ${fmtNum(d.input+d.output+d.cache)}（出 ${fmtNum(d.output)} / 入 ${fmtNum(d.input)} / 缓存 ${fmtNum(d.cache)}）<br>费用: ${fmtMoney(d.cost)} · 活跃: ${fmtDur(d.active_min)}`);
+    });
+    g.addEventListener('mouseleave', hideTip);
+  });
+}
+
+// ── 分时热力图（周 × 24h） ──
+const DOWS = ['周日','周一','周二','周三','周四','周五','周六'];
+function heatColor(ratio) {
+  if (ratio <= 0) return '#1c1c20';
+  const stops = ['#26262c', '#3a3a44', '#565664', '#8c8c9e', '#c9c9d6', '#f2f2f2'];
+  return stops[Math.min(stops.length - 1, Math.floor(ratio * stops.length))];
+}
+function renderHeat() {
+  const svg = $('#heat-svg'), heat = state.data.heatmap, mode = state.heatMode;
+  const W = svg.clientWidth || 560, H = 260, padL = 46, padB = 24, padT = 8;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const cw = (W - padL - 6) / 24, ch = (H - padB - padT) / 7;
+  const val = d => mode === 'cost' ? d.cost : mode === 'time' ? d.active_min : d.tokens;
+  const grid = {};
+  heat.forEach(d => grid[d.dow + '-' + d.hour] = d);
+  const maxV = Math.max(...heat.map(val), 1);
+
+  let els = '';
+  for (let dow = 0; dow < 7; dow++) {
+    els += `<text class="axis" x="${padL-8}" y="${padT + dow*ch + ch/2 + 3}" text-anchor="end">${DOWS[dow]}</text>`;
+    for (let h = 0; h < 24; h++) {
+      const d = grid[dow + '-' + h];
+      const v = d ? val(d) : 0;
+      els += `<rect class="heat-cell" data-k="${dow}-${h}" x="${padL + h*cw + 1}" y="${padT + dow*ch + 1}"
+              width="${cw-2.5}" height="${ch-2.5}" fill="${heatColor(v/maxV)}"/>`;
+    }
+  }
+  for (let h = 0; h < 24; h += 3) {
+    els += `<text class="axis" x="${padL + h*cw + cw/2}" y="${H-6}" text-anchor="middle">${String(h).padStart(2,'0')}</text>`;
+  }
+  svg.innerHTML = els;
+  $('#heat-scale').innerHTML = ['#1c1c20','#26262c','#3a3a44','#565664','#8c8c9e','#c9c9d6','#f2f2f2']
+    .map(c => `<span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${c};margin-left:3px"></span>`).join('');
+
+  svg.querySelectorAll('.heat-cell').forEach(cell => {
+    cell.addEventListener('mousemove', e => {
+      const [dow, h] = cell.dataset.k.split('-').map(Number);
+      const d = grid[cell.dataset.k];
+      showTip(e, `<b>${DOWS[dow]} ${String(h).padStart(2,'0')}:00</b><br>` + (d
+        ? `Token: ${fmtNum(d.tokens)}<br>费用: ${fmtMoney(d.cost)} · 活跃: ${fmtDur(d.active_min)}` : '无活动'));
+    });
+    cell.addEventListener('mouseleave', hideTip);
+  });
+}
+
+function showTip(e, html) {
+  const tip = $('#tip');
+  tip.innerHTML = html; tip.style.display = 'block';
+  const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 10);
+  const y = Math.min(e.clientY + 14, innerHeight - tip.offsetHeight - 10);
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+}
+function hideTip() { $('#tip').style.display = 'none'; }
+
+// ── 数据加载 ──
+async function load() {
+  const q = new URLSearchParams({ range: state.range, model: state.model, project: state.project });
+  const res = await fetch('/api/usage?' + q);
+  state.data = await res.json();
+  const d = state.data;
+  $('#loading').style.display = 'none';
+  $('#dash').style.display = 'block';
+  renderCards(d.summary, d.deltas || {});
+  renderTrend();
+  renderHeat();
+
+  // 筛选项（只在首次填充）
+  const msel = $('#model-sel'), psel = $('#project-sel');
+  if (msel.options.length <= 1) {
+    d.filters.models.forEach(m => msel.add(new Option(m, m)));
+    d.filters.projects.forEach(p => psel.add(new Option(p, p)));
+  }
+  const t = d.scan.scanned_at ? new Date(d.scan.scanned_at * 1000) : null;
+  $('#scan-info').textContent = d.scan.files
+    ? `${d.scan.files} 文件 · 解析 ${d.scan.parsed} / 缓存 ${d.scan.cached} · ${d.scan.seconds}s · 同步于 ${t ? t.toLocaleTimeString('zh-CN') : '-'}`
+    : '';
+  $('#est-note').textContent = d.summary.estimated
+    ? '※ 部分未知模型按 sonnet 档 fallback 计价（估算）' : '';
+}
+
+// ── 事件绑定 ──
+$('#range-chips').innerHTML = RANGES.map(([k, l]) =>
+  `<button class="chip ${k===state.range?'active':''}" data-r="${k}">${l}</button>`).join('');
+$('#range-chips').addEventListener('click', e => {
+  const b = e.target.closest('.chip'); if (!b) return;
+  state.range = b.dataset.r;
+  document.querySelectorAll('#range-chips .chip').forEach(c => c.classList.toggle('active', c === b));
+  load();
+});
+$('#model-sel').addEventListener('change', e => { state.model = e.target.value; load(); });
+$('#project-sel').addEventListener('change', e => { state.project = e.target.value; load(); });
+$('#trend-toggle').addEventListener('click', e => {
+  const b = e.target.closest('.tbtn'); if (!b) return;
+  state.trendMode = b.dataset.m;
+  document.querySelectorAll('#trend-toggle .tbtn').forEach(c => c.classList.toggle('active', c === b));
+  renderTrend();
+});
+$('#heat-toggle').addEventListener('click', e => {
+  const b = e.target.closest('.tbtn'); if (!b) return;
+  state.heatMode = b.dataset.m;
+  document.querySelectorAll('#heat-toggle .tbtn').forEach(c => c.classList.toggle('active', c === b));
+  renderHeat();
+});
+$('#refresh-btn').addEventListener('click', async () => {
+  $('#refresh-btn').textContent = '同步中…';
+  await fetch('/api/refresh', { method: 'POST' });
+  await load();
+  $('#refresh-btn').textContent = '同步数据';
+});
+addEventListener('resize', () => { if (state.data) { renderTrend(); renderHeat(); } });
+
+// 首次加载：扫描可能还在跑，轮询到有数据为止
+(async function boot() {
+  for (let i = 0; i < 60; i++) {
+    try {
+      await load();
+      if (state.data.scan.files) return;
+    } catch {}
+    await new Promise(r => setTimeout(r, 1500));
+  }
+})();
+</script>
+</body>
+</html>
