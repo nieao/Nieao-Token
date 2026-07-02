@@ -92,12 +92,46 @@
   }
   #loading { color: var(--dimmer); font-size: 13px; padding: 40px; text-align: center; }
   .est-note { color: var(--dimmer); font-size: 10.5px; margin-top: 14px; }
-  @media (max-width: 1100px) { .cards { grid-template-columns: repeat(2, 1fr); } .charts { grid-template-columns: 1fr; } }
+  /* ── 实时监控页 ── */
+  .tabs { display: flex; gap: 4px; margin-left: 22px; }
+  .tabbtn { background: transparent; border: none; color: var(--dim); font: inherit; font-size: 13px; padding: 6px 14px; border-radius: 8px; cursor: pointer; }
+  .tabbtn.active { background: var(--card); border: 1px solid var(--card-border); color: var(--text); font-weight: 700; }
+  .livedot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--dimmer); margin-left: 3px; vertical-align: middle; }
+  .livedot.on { background: var(--green); box-shadow: 0 0 6px var(--green); animation: pulse 1.6s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+  #live .lgrid { display: grid; grid-template-columns: 1fr 350px; gap: 16px; align-items: start; }
+  .sess-row { background: var(--card); border: 1px solid var(--card-border); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; }
+  .sess-top { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; margin-bottom: 8px; }
+  .sess-proj { color: var(--text); font-weight: 700; }
+  .sess-id { color: var(--dimmer); font-size: 11px; margin-left: 4px; }
+  .sess-cost { color: var(--green); font-variant-numeric: tabular-nums; }
+  .ratebar { height: 8px; background: var(--bg); border-radius: 6px; overflow: hidden; }
+  .ratebar > i { display: block; height: 100%; background: var(--blue); transition: width .5s; }
+  .ratebar > i.hot { background: var(--down); }
+  .sess-meta { color: var(--dim); font-size: 11px; margin-top: 7px; display: flex; gap: 16px; }
+  .alerts-panel { background: var(--card); border: 1px solid var(--card-border); border-radius: 12px; padding: 16px; }
+  .alert-item { border-left: 3px solid var(--down); padding: 8px 10px; margin-bottom: 8px; background: var(--bg); border-radius: 0 8px 8px 0; overflow: hidden; }
+  .alert-item.warn { border-left-color: #f5a524; }
+  .alert-title { font-size: 12.5px; color: var(--text); font-weight: 700; }
+  .alert-detail { font-size: 11.5px; color: var(--dim); margin-top: 3px; }
+  .alert-sug { font-size: 11px; color: var(--dimmer); margin-top: 3px; }
+  .alert-ts { font-size: 10px; color: var(--dimmer); float: right; }
+  .thresh { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--card-border); }
+  .thresh label { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--dim); margin-bottom: 9px; align-items: center; }
+  .thresh input { width: 108px; background: var(--bg); border: 1px solid var(--card-border); color: var(--text); border-radius: 6px; padding: 4px 8px; font: inherit; font-size: 11.5px; }
+  .empty { color: var(--dimmer); font-size: 12px; padding: 24px; text-align: center; }
+  @media (max-width: 1100px) { .cards { grid-template-columns: repeat(2, 1fr); } .charts { grid-template-columns: 1fr; } #live .lgrid { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
 <header>
-  <h1>Nieao<span>-</span>Token</h1>
+  <div style="display:flex;align-items:center">
+    <h1>Nieao<span>-</span>Token</h1>
+    <div class="tabs">
+      <button class="tabbtn active" data-tab="dash">看板</button>
+      <button class="tabbtn" data-tab="live">实时监控<span class="livedot"></span></button>
+    </div>
+  </div>
   <div style="display:flex;align-items:center">
     <span class="scan-info" id="scan-info"></span>
     <div class="hdr-btns"><button class="hbtn" id="refresh-btn">同步数据</button></div>
@@ -158,6 +192,31 @@
     </div>
   </div>
   <div class="est-note" id="est-note"></div>
+</div>
+
+<div id="live" style="display:none">
+  <div class="lgrid">
+    <div>
+      <div class="panel-head" style="margin-bottom:12px">
+        <span class="panel-title">◉ 活跃会话实时速率<span style="color:var(--dimmer);font-weight:400;font-size:11px;margin-left:8px">近 15 分钟有活动的会话，每 4s 刷新</span></span>
+        <span class="scan-info" id="live-info"></span>
+      </div>
+      <div id="sess-list"></div>
+    </div>
+    <div class="alerts-panel">
+      <div class="panel-title" style="margin-bottom:12px">⚠ 告警时间线<span style="color:var(--dimmer);font-weight:400;font-size:11px;margin-left:8px">爆发 / 死循环 / 失控</span></div>
+      <div id="alert-list"></div>
+      <div class="thresh">
+        <div class="panel-title" style="font-size:12px;margin-bottom:12px">阈值设置</div>
+        <label>爆发 · 计费 tok/分 <input id="th-bill" type="number"></label>
+        <label>爆发 · 成本 $/分 <input id="th-cost" type="number" step="0.5"></label>
+        <label>死循环 · 连续次数 <input id="th-loop" type="number"></label>
+        <label>失控 · 无输入消息数 <input id="th-run" type="number"></label>
+        <button class="hbtn" id="th-save" style="width:100%;margin-top:4px">保存阈值</button>
+        <div id="th-note" style="font-size:10.5px;color:var(--dimmer);margin-top:8px"></div>
+      </div>
+    </div>
+  </div>
 </div>
 <div id="tip"></div>
 
@@ -380,6 +439,71 @@ addEventListener('resize', () => { if (state.data) { renderTrend(); renderHeat()
     await new Promise(r => setTimeout(r, 1500));
   }
 })();
+
+// ── 实时监控页 ──
+let liveTimer = null;
+const esc = s => String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const fmtClock = ts => new Date(ts * 1000).toLocaleTimeString('zh-CN', { hour12: false });
+
+async function loadLive() {
+  let d;
+  try { d = await (await fetch('/api/live')).json(); } catch { return; }
+  const cfg = d.config;
+  const maxCost = Math.max(0.01, ...d.live.map(s => s.cost_per_win));
+  $('#sess-list').innerHTML = d.live.length ? d.live.map(s => {
+    const hot = s.cost_per_win >= cfg.burst_cost_per_min || s.billable_per_win >= cfg.burst_billable_per_min;
+    const w = Math.min(100, s.cost_per_win / maxCost * 100);
+    return `<div class="sess-row">
+      <div class="sess-top">
+        <span><span class="sess-proj">${esc(s.project || '—')}</span><span class="sess-id">${esc(s.session.slice(0,8))}</span></span>
+        <span class="sess-cost">$${s.cost_per_win.toFixed(2)} / ${s.window_sec}s</span>
+      </div>
+      <div class="ratebar"><i class="${hot?'hot':''}" style="width:${w}%"></i></div>
+      <div class="sess-meta"><span>计费 ${fmtNum(s.billable_per_win)} tok / ${s.window_sec}s</span><span>本轮已回复 ${s.msgs_since_user}</span></div>
+    </div>`;
+  }).join('') : '<div class="empty">暂无活跃会话（近 15 分钟无新活动）</div>';
+
+  $('#alert-list').innerHTML = d.alerts.length ? d.alerts.map(a => `
+    <div class="alert-item ${a.severity==='critical'?'':'warn'}">
+      <span class="alert-ts">${fmtClock(a.ts)}</span>
+      <div class="alert-title">${esc(a.title)}</div>
+      <div class="alert-detail">${esc(a.detail)}</div>
+      ${a.suggestion ? `<div class="alert-sug">💡 ${esc(a.suggestion)}</div>` : ''}
+    </div>`).join('') : '<div class="empty">启动以来暂无告警</div>';
+
+  if (document.activeElement?.tagName !== 'INPUT') {
+    $('#th-bill').value = cfg.burst_billable_per_min;
+    $('#th-cost').value = cfg.burst_cost_per_min;
+    $('#th-loop').value = cfg.loop_repeat;
+    $('#th-run').value = cfg.runaway_msgs_no_user;
+  }
+  $('#live-info').textContent = `${d.live.length} 活跃 · 飞书告警 ${cfg.alert_enabled ? '开' : '关'}`;
+  document.querySelector('.livedot')?.classList.toggle('on', d.live.length > 0);
+}
+
+$('#th-save').addEventListener('click', async () => {
+  const q = new URLSearchParams({
+    burst_billable_per_min: $('#th-bill').value,
+    burst_cost_per_min: $('#th-cost').value,
+    loop_repeat: $('#th-loop').value,
+    runaway_msgs_no_user: $('#th-run').value,
+  });
+  await fetch('/api/monitor/config?' + q, { method: 'POST' });
+  $('#th-note').textContent = '已保存（重启后复位为默认）· ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
+  loadLive();
+});
+
+function switchTab(t) {
+  document.querySelectorAll('.tabbtn').forEach(x => x.classList.toggle('active', x.dataset.tab === t));
+  const isLive = t === 'live';
+  $('#live').style.display = isLive ? '' : 'none';
+  document.querySelector('.filters').style.display = isLive ? 'none' : '';
+  $('#dash').style.display = (!isLive && state.data) ? '' : 'none';
+  $('#loading').style.display = (!isLive && !state.data) ? '' : 'none';
+  if (isLive) { loadLive(); liveTimer = setInterval(loadLive, 4000); }
+  else { clearInterval(liveTimer); liveTimer = null; }
+}
+document.querySelectorAll('.tabbtn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
 </script>
 </body>
 </html>

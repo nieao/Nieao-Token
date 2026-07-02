@@ -17,6 +17,9 @@ from fastapi.staticfiles import StaticFiles
 
 from scanner import scan
 from pricing import row_cost
+from monitor.watcher import Watcher
+from monitor.alerter import send_alert
+from monitor.detectors import AlertConfig
 
 PORT = 8265
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
@@ -37,9 +40,21 @@ def _do_scan(force: bool = False):
     print(f"[scan] 完成: {result['stats']}")
 
 
+# ── 实时监控 watcher（独立于聚合看板）──
+# ALERT_ENABLED 为假时只监控不发飞书（本地调试用）
+import os as _os
+_ALERT_ENABLED = _os.environ.get("NIEAO_ALERT", "1") != "0"
+_watcher = Watcher(
+    cfg=AlertConfig(),
+    on_alert=(send_alert if _ALERT_ENABLED else (lambda a: None)),
+)
+
+
 @app.on_event("startup")
 def _startup():
     threading.Thread(target=_do_scan, daemon=True).start()
+    _watcher.start()
+    print(f"[watcher] 实时监控已启动 (飞书告警={'开' if _ALERT_ENABLED else '关'})")
 
 
 def _range_bounds(rng: str) -> tuple[datetime | None, datetime | None]:
@@ -204,6 +219,48 @@ def usage(
         "filters": {"models": models, "projects": projects},
         "scan": {**stats, "scanned_at": scanned_at},
     }
+
+
+@app.get("/api/live")
+def live():
+    """实时活跃会话速率 + 近期告警（供实时页轮询）"""
+    snap = _watcher.snapshot()
+    cfg = _watcher.cfg
+    return {
+        **snap,
+        "config": {
+            "burst_billable_per_min": cfg.burst_billable_per_min,
+            "burst_cost_per_min": cfg.burst_cost_per_min,
+            "loop_repeat": cfg.loop_repeat,
+            "runaway_msgs_no_user": cfg.runaway_msgs_no_user,
+            "alert_enabled": _ALERT_ENABLED,
+        },
+    }
+
+
+@app.post("/api/monitor/config")
+def monitor_config(
+    burst_billable_per_min: int = Query(None),
+    burst_cost_per_min: float = Query(None),
+    loop_repeat: int = Query(None),
+    runaway_msgs_no_user: int = Query(None),
+):
+    """在线调整告警阈值（即时生效，重启复位为默认）"""
+    cfg = _watcher.cfg
+    if burst_billable_per_min is not None:
+        cfg.burst_billable_per_min = burst_billable_per_min
+    if burst_cost_per_min is not None:
+        cfg.burst_cost_per_min = burst_cost_per_min
+    if loop_repeat is not None:
+        cfg.loop_repeat = max(2, loop_repeat)
+    if runaway_msgs_no_user is not None:
+        cfg.runaway_msgs_no_user = runaway_msgs_no_user
+    return {"ok": True, "config": {
+        "burst_billable_per_min": cfg.burst_billable_per_min,
+        "burst_cost_per_min": cfg.burst_cost_per_min,
+        "loop_repeat": cfg.loop_repeat,
+        "runaway_msgs_no_user": cfg.runaway_msgs_no_user,
+    }}
 
 
 @app.post("/api/refresh")

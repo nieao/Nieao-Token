@@ -20,6 +20,29 @@ stop.bat
 - **分时活跃热力图**：周 × 24 小时，可切 Token / 费用 / 时长
 - **同步数据**：增量重扫（mtime/size 缓存，秒级）
 
+### 实时监控告警（v0.2）
+
+顶部「实时监控」页 + 后台 watcher 常驻，盯着正在写的会话：
+
+- **活跃会话实时速率**：近 15 分钟有活动的会话，计费 tok / 成本每 60s 滚动，每 4s 刷新
+- **三类告警**：
+  - `burst` token 爆发 —— 60s 内计费向 token（input+output+缓存写，**不含缓存读**）或成本超阈值
+  - `loop` 死循环 —— 连续 N 次相同 `tool_use` 签名，或短周期循环重复多次
+  - `runaway` 失控 —— 距上次你的输入后 assistant 连发过多
+- **飞书预警**：命中即走全局 `~/.claude/scripts/feishu_send.py` 推卡（同类告警 5 分钟冷却）
+- **阈值在线可调**：页面直接改，即时生效（重启复位默认）
+- **不刷屏历史**：首见文件记住当前尾部，只对启动之后的新活动告警
+
+关闭飞书告警（只监控不推送）：启动前设 `NIEAO_ALERT=0`。
+
+```
+monitor/
+  tail.py       # 增量 tail 解析：按 byte offset 只读新字节，半行保护
+  detectors.py  # SessionMonitor：爆发/死循环/失控检测（纯函数可回放单测）
+  alerter.py    # 飞书预警卡（复用全局脚本，payload 走 UTF-8 临时文件）
+  watcher.py    # 常驻轮询：活跃文件 → tail → 检测 → 告警 → /api/live 快照
+```
+
 ## 架构
 
 ```
