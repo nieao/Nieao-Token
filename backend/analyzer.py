@@ -22,6 +22,15 @@ from monitor.tail import _parse_ts, _tool_sig   # 复用时间/签名口径
 
 CLAUDE_PROJECTS = Path.home() / ".claude" / "projects"
 
+# 这些"用户"文本是 harness 注入 / 命令回显，非真人提问，不作为单句(turn)边界
+_INJECTED_PREFIXES = ("<task-notification", "<system-reminder", "<command-name",
+                      "<local-command", "[Request interrupted", "Caveat:")
+
+
+def _is_human(text: str) -> bool:
+    t = (text or "").lstrip()
+    return bool(t) and not t.startswith(_INJECTED_PREFIXES)
+
 
 # ── 会话文件定位 ──────────────────────────────────────────────
 def resolve_session(sid: str) -> tuple[Path, list[Path]] | None:
@@ -107,6 +116,7 @@ def _events_of(path: Path, is_agent: bool, seen: set | None = None) -> list[dict
                         preview = next((c.get("text", "")[:80] for c in content
                                         if isinstance(c, dict) and c.get("type") == "text"), "")
                 events.append({"kind": "user", "ts": ts, "is_user_text": is_text,
+                               "is_human": is_text and _is_human(preview),
                                "is_sidechain": bool(d.get("isSidechain")),
                                "tr_bytes": tr_bytes, "preview": preview})
                 continue
@@ -190,7 +200,7 @@ def analyze_session(sid: str) -> dict | None:
     turns = []
     cur = None
     for ev in all_main:
-        if ev["kind"] == "user" and ev.get("is_user_text") and not ev.get("is_sidechain"):
+        if ev["kind"] == "user" and ev.get("is_human") and not ev.get("is_sidechain"):
             if cur:
                 turns.append(cur)
             cur = {"preview": ev.get("preview", ""), "start": ev["ts"], "end": ev["ts"],
