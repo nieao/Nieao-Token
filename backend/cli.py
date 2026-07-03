@@ -195,6 +195,7 @@ def narrate(a: dict, d: dict) -> str:
             [exe, "-p", "--model", "claude-haiku-4-5-20251001", "--output-format", "text",
              "--system-prompt", system],
             input=user, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120,
+            creationflags=(0x08000000 if os.name == "nt" else 0),  # 不弹控制台黑窗
         )
         if proc.returncode != 0:
             err = ((proc.stderr or "") + (proc.stdout or ""))[-200:]

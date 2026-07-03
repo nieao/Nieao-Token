@@ -13,6 +13,9 @@ from pathlib import Path
 
 FEISHU_SEND = Path.home() / ".claude" / "scripts" / "feishu_send.py"
 
+# Windows：子进程不弹控制台黑窗（CREATE_NO_WINDOW）
+_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
+
 _TEMPLATE = {"critical": "red", "warn": "orange"}
 _EMOJI = {"burst": "📈🔥", "loop": "🔁", "runaway": "🏃"}
 
@@ -55,7 +58,7 @@ def send_alert(alert, dry_run: bool = False) -> dict:
         proc = subprocess.run(
             ["python", str(FEISHU_SEND), tmp],
             capture_output=True, text=True, encoding="utf-8", errors="replace",
-            timeout=60, env=env,
+            timeout=60, env=env, creationflags=_NO_WINDOW,
         )
         ok = proc.returncode == 0
         return {"ok": ok, "stdout": (proc.stdout or "").strip()[-300:],
