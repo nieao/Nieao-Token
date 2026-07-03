@@ -46,6 +46,14 @@ class Alert:
     evidence: dict = field(default_factory=dict)
     ts: float = 0.0
     suggestion: str = ""
+    project: str = ""                       # 归属项目（cwd 末段目录名）
+    trigger_msg: str = ""                   # 触发时正在处理的用户提问
+    trigger_action: str = ""                # 本轮烧钱最多的那次调用（工具签名）
+
+
+# 这些"用户"文本是 harness 注入/命令回显，非真人提问，不作为"触发提问"
+_INJECTED = ("<task-notification", "<system-reminder", "<command-name",
+             "<local-command", "[Request interrupted", "Caveat:")
 
 
 def _now() -> float:
@@ -75,13 +83,15 @@ def _find_cycle(sigs: list[str], max_period: int, min_reps: int) -> tuple[int, i
 class SessionMonitor:
     """单会话滚动监测态。feed(events) → 触发的告警列表。"""
 
-    def __init__(self, session: str, cfg: AlertConfig | None = None, clock=_now):
+    def __init__(self, session: str, cfg: AlertConfig | None = None, clock=_now, project: str = ""):
         self.session = session
+        self.project = project
         self.cfg = cfg or AlertConfig()
         self._clock = clock                          # 便于测试注入时钟
-        self._win: deque = deque()                   # (ts, billable, cost) 爆发窗口
+        self._win: deque = deque()                   # (ts, billable, cost, tools) 爆发窗口
         self._sigs: deque = deque(maxlen=64)         # 近期 tool 签名序列
         self._msgs_since_user = 0                    # 距上次用户文本的 assistant 数
+        self._last_user = ""                         # 最近一句真人提问（触发归因）
         self._last_alert: dict[str, float] = {}      # kind → 上次告警时刻(冷却)
 
     def window_stats(self) -> dict:
@@ -106,15 +116,22 @@ class SessionMonitor:
         for ev in events:
             if ev["kind"] == "user" and ev.get("is_user_text") and not ev.get("is_sidechain"):
                 self._msgs_since_user = 0            # 有人在推进 → 复位失控计数
+                txt = (ev.get("text") or "").strip()
+                if txt and not txt.startswith(_INJECTED):
+                    self._last_user = txt           # 记住最近真人提问
                 continue
             if ev["kind"] != "assistant":
                 continue
+
+            # 从 cwd 取干净项目名（末段目录），只取一次
+            if not self.project and ev.get("cwd"):
+                self.project = ev["cwd"].replace("\\", "/").rstrip("/").split("/")[-1]
 
             self._msgs_since_user += 1
             ets = ev["ts"].timestamp()
             billable = ev["input"] + ev["output"] + ev["cache_w"]
             cost = row_cost(ev)[0]
-            self._win.append((ets, billable, cost))
+            self._win.append((ets, billable, cost, ev.get("tools", [])))
             # 裁掉窗口外
             while self._win and ets - self._win[0][0] > cfg.burst_window_sec:
                 self._win.popleft()
@@ -128,13 +145,30 @@ class SessionMonitor:
             if (sum_b >= cfg.burst_billable_per_min or sum_c >= cfg.burst_cost_per_min) and self._cooled("burst"):
                 self._mark("burst")
                 sev = "critical" if sum_c >= cfg.burst_cost_per_min * 2 else "warn"
+                # 归因：窗口内烧钱最多的那次调用调了什么
+                top = max(self._win, key=lambda x: x[1])
+                top_tools = top[3] if len(top) > 3 else []
+                if top_tools:
+                    action = "、".join(dict.fromkeys(sig[:70] for _, sig in top_tools))
+                else:
+                    action = "(纯思考/输出，无工具调用)"
+                # 窗口内所有工具的调用统计
+                all_tools = [name for x in self._win for name, _ in (x[3] if len(x) > 3 else [])]
+                tool_summary = "、".join(f"{n}×{all_tools.count(n)}" for n in dict.fromkeys(all_tools)) or "无"
+                qmsg = self._last_user[:80] if self._last_user else "(未捕获到提问)"
+                proj = self.project or "(未知项目)"
                 alerts.append(Alert(
-                    kind="burst", severity=sev, session=self.session,
+                    kind="burst", severity=sev, session=self.session, project=self.project,
+                    trigger_msg=qmsg, trigger_action=action,
                     title=f"Token 爆发：{cfg.burst_window_sec}s 内计费 {sum_b:,} tok / ${sum_c:.2f}",
-                    detail=f"最近 {cfg.burst_window_sec} 秒计费向 token（含缓存写、不含缓存读）{sum_b:,}，成本 ${sum_c:.2f}。",
-                    evidence={"billable": sum_b, "cost": round(sum_c, 3), "window_sec": cfg.burst_window_sec},
+                    detail=(f"项目【{proj}】正在处理你的提问「{qmsg}」。\n"
+                            f"最近 {cfg.burst_window_sec}s 计费向 token（含缓存写、不含缓存读）{sum_b:,}、成本 ${sum_c:.2f}。\n"
+                            f"本轮最烧的一次调用：{action}（约 {top[1]:,} tok）。\n"
+                            f"窗口内工具：{tool_summary}。"),
+                    evidence={"project": proj, "billable": sum_b, "cost": round(sum_c, 3),
+                              "top_call": action, "top_tokens": top[1], "tools": tool_summary},
                     ts=self._clock(),
-                    suggestion="检查是否在反复读大文件 / 未 /clear 致上下文膨胀 / 可降级模型。",
+                    suggestion="若在反复读大文件/大命令输出 → 改 Grep 或交给子代理隔离；上下文过长 → /clear；机械活 → 降 haiku。",
                 ))
 
             # —— 死循环：连续相同签名 ——
@@ -143,7 +177,7 @@ class SessionMonitor:
                 if len(set(tail)) == 1:
                     self._mark("loop")
                     alerts.append(Alert(
-                        kind="loop", severity="critical", session=self.session,
+                        kind="loop", severity="critical", session=self.session, project=self.project,
                         title=f"疑似死循环：连续 {cfg.loop_repeat} 次相同操作",
                         detail=f"连续 {cfg.loop_repeat} 次执行同一操作：{tail[0][:120]}",
                         evidence={"signature": tail[0][:200], "repeat": cfg.loop_repeat},
@@ -169,7 +203,8 @@ class SessionMonitor:
             if self._msgs_since_user >= cfg.runaway_msgs_no_user and self._cooled("runaway"):
                 self._mark("runaway")
                 alerts.append(Alert(
-                    kind="runaway", severity="warn", session=self.session,
+                    kind="runaway", severity="warn", session=self.session, project=self.project,
+                    trigger_msg=self._last_user[:80],
                     title=f"长时间无人推进：已连发 {self._msgs_since_user} 条回复",
                     detail=f"距上次你的输入已产生 {self._msgs_since_user} 条 assistant 消息，注意是否跑偏。",
                     evidence={"msgs_since_user": self._msgs_since_user},

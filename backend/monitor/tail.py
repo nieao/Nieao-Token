@@ -75,10 +75,17 @@ def _extract(d: dict) -> dict | None:
         )
         if not is_text:
             return None
+        # 提取提问文本预览（用于告警"是哪句话触发的"）
+        preview = ""
+        if isinstance(content, str):
+            preview = content[:100]
+        elif isinstance(content, list):
+            preview = next((c.get("text", "")[:100] for c in content
+                            if isinstance(c, dict) and c.get("type") == "text"), "")
         return {
             "kind": "user", "ts": ts, "model": "", "input": 0, "output": 0,
             "cache_w": 0, "cache_w1h": 0, "cache_r": 0, "tools": [],
-            "is_user_text": True,
+            "is_user_text": True, "text": preview,
             "dedup_id": d.get("uuid") or "",
             "is_sidechain": bool(d.get("isSidechain")),
         }
@@ -104,6 +111,7 @@ def _extract(d: dict) -> dict | None:
         "cache_r": usage.get("cache_read_input_tokens", 0) or 0,
         "tools": tools,
         "is_user_text": False,
+        "cwd": d.get("cwd", "") or "",
         "dedup_id": msg.get("id") or d.get("requestId") or d.get("uuid") or "",
         "is_sidechain": bool(d.get("isSidechain")),
     }

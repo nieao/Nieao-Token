@@ -23,22 +23,22 @@ _EMOJI = {"burst": "📈🔥", "loop": "🔁", "runaway": "🏃"}
 def _payload(alert) -> dict:
     emoji = _EMOJI.get(alert.kind, "⚠️")
     sev = "🔴 严重" if alert.severity == "critical" else "🟠 警告"
-    lines = [
-        f"**{sev}** · 会话 `{alert.session[:8]}`",
-        "",
-        alert.detail,
-    ]
-    if alert.evidence:
-        ev = " · ".join(f"{k}={v}" for k, v in alert.evidence.items() if not isinstance(v, (list, dict)))
-        if ev:
-            lines += ["", f"证据：{ev}"]
+    proj = getattr(alert, "project", "") or "(未知项目)"
+    lines = [f"**{sev}** · 项目 **{proj}** · 会话 `{alert.session[:8]}`", ""]
+    # detail 可能多行（项目/提问/调用），逐行拆开，飞书 lark_md 才换行
+    for ln in (alert.detail or "").split("\n"):
+        if ln.strip():
+            lines.append(ln)
+    trig = getattr(alert, "trigger_msg", "")
+    if trig and trig not in (alert.detail or ""):
+        lines += ["", f"📍 触发提问：「{trig}」"]
     if alert.suggestion:
         lines += ["", f"💡 {alert.suggestion}"]
     return {
         "title": f"{emoji} {alert.title}",
         "lines": lines,
         "template": _TEMPLATE.get(alert.severity, "grey"),
-        "text": f"{alert.title}\n{alert.detail}\n{alert.suggestion}",
+        "text": f"[{proj}] {alert.title}\n{alert.detail}\n{alert.suggestion}",
     }
 
 
