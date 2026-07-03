@@ -414,8 +414,10 @@ async function load() {
   const res = await fetch('/api/usage?' + q);
   state.data = await res.json();
   const d = state.data;
+  // 只在「看板」tab 激活时显示 dash，避免用 #guide/#live 直达时 dash 抢显
+  const activeTab = document.querySelector('.tabbtn.active')?.dataset.tab || 'dash';
   $('#loading').style.display = 'none';
-  $('#dash').style.display = 'block';
+  $('#dash').style.display = activeTab === 'dash' ? 'block' : 'none';
   renderCards(d.summary, d.deltas || {});
   renderTrend();
   renderHeat();
@@ -595,6 +597,8 @@ function switchTab(t) {
   if (isGuide) loadGuideSessions();
 }
 document.querySelectorAll('.tabbtn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+// 支持 #live / #guide 直达（独立窗口用）
+if (['#live', '#guide'].includes(location.hash)) switchTab(location.hash.slice(1));
 </script>
 </body>
 </html>
