@@ -13,12 +13,11 @@ import json
 import os
 import sys
 from collections import defaultdict
-from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from monitor.tail import _parse_ts, _tool_sig  # 复用时间/签名口径
 from pricing import row_cost
-from monitor.tail import _parse_ts, _tool_sig   # 复用时间/签名口径
 
 CLAUDE_PROJECTS = Path.home() / ".claude" / "projects"
 

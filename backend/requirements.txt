@@ -1,0 +1,5 @@
+# Nieao-Token 后端运行依赖
+fastapi>=0.110,<1.0
+uvicorn>=0.29,<1.0
+# MCP 服务器（Token 指导器自查工具）；只用看板可不装
+mcp>=1.2,<2.0

@@ -14,11 +14,11 @@ from collections import deque
 from pathlib import Path
 
 try:                                        # 包导入（app 里 monitor.watcher）
+    from .detectors import AlertConfig, SessionMonitor
     from .tail import tail_events
-    from .detectors import SessionMonitor, AlertConfig
 except ImportError:                         # 直跑冒烟（python monitor/watcher.py）
+    from detectors import AlertConfig, SessionMonitor
     from tail import tail_events
-    from detectors import SessionMonitor, AlertConfig
 
 CLAUDE_PROJECTS = Path.home() / ".claude" / "projects"
 

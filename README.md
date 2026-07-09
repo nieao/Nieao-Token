@@ -1,6 +1,10 @@
 # Nieao-Token
 
-本地 Claude Code Token 使用量看板（对标 vibecafe.ai/usage）。读取本机 `~/.claude/projects/**/*.jsonl` 会话转录，零上传、纯本地。
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+![Python](https://img.shields.io/badge/Python-3.10+-blue.svg)
+![Platform](https://img.shields.io/badge/Platform-Windows-lightgrey.svg)
+
+本地 Claude Code Token 使用量看板（对标 [vibe usage](https://vibecafe.ai/usage)）。读取本机 `~/.claude/projects/**/*.jsonl` 会话转录，**零上传、纯本地**——看板 / 实时监控告警 / 事后复盘指导器三合一。
 
 ## 启动
 
@@ -10,6 +14,9 @@ stop.bat
 ```
 
 访问 http://localhost:8265
+
+> 首次运行需装依赖（Python 3.10+）：`pip install -r backend/requirements.txt`。
+> 只用看板可不装 `mcp`（仅 Token 指导器的 MCP 自查工具需要）。
 
 ## 功能
 
@@ -103,3 +110,17 @@ data/cache.db  # 按文件缓存的聚合行（schema 版本化，字段变更�
 - >200k token 长上下文阶梯定价
 - LiteLLM 价格源自动刷新（现为静态表，2026-07-03 核对官方定价页）
 - sniffly 式错误/效率分析维度
+
+## 致谢 / 参考项目
+
+本项目在设计与口径上参考、借鉴了以下优秀开源项目与产品，特此致谢：
+
+- **[vibe usage](https://vibecafe.ai/usage)** —— 本看板主要对标的 Claude Code 用量可视化产品，统计卡片 / 趋势图 / 活跃时长 vs 总时长的口径设计参考于此。
+- **[ccusage](https://github.com/ryoppippi/ccusage)** —— Claude Code 用量分析 CLI。本项目的 `message.id` 去重口径与 sidechain 双算规避，参考了其 [issue #913](https://github.com/ryoppippi/ccusage/issues/913) 的踩坑记录。
+- **sniffly** —— Claude Code 会话的错误 / 效率分析工具，本项目 backlog 中的「错误/效率分析维度」思路来源于此。
+
+计价数据核对自 Anthropic 官方定价页；缓存写分档、去重、活跃时长并集等口径均为本项目按第一性原理独立实现，若有偏差以官方账单为准（本项目费用为趋势/相对参考、非账单精确）。
+
+## License
+
+[MIT](LICENSE) © 2026 nieao（你想猫）

@@ -13,12 +13,10 @@
 
 import os
 import sys
-from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from analyzer import analyze_session, list_sessions, CLAUDE_PROJECTS
+from analyzer import CLAUDE_PROJECTS, analyze_session, list_sessions
 from insights import diagnose
-
 from mcp.server.fastmcp import FastMCP
 
 mcp = FastMCP("nieao-token")
@@ -115,9 +113,10 @@ def token_sessions(project: str = "", limit: int = 20) -> list:
 @mcp.tool()
 def token_project(name: str) -> list:
     """项目级 token 成本汇总（名字关键词匹配，复用增量扫描缓存）。"""
-    from scanner import scan
-    from pricing import row_cost
     from collections import defaultdict
+
+    from pricing import row_cost
+    from scanner import scan
     rows = scan()["rows"]
     agg = defaultdict(lambda: {"cost": 0.0, "tok": 0, "sessions": set()})
     for r in rows:

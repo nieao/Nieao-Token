@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from analyzer import analyze_session, list_sessions
 from insights import diagnose
 
+
 # ── 格式化 ──
 def fnum(n):
     n = float(n)
@@ -149,9 +150,10 @@ def cmd_explain(args):
 
 # ── 命令：project（复用扫描缓存）──
 def cmd_project(args):
-    from scanner import scan
-    from pricing import row_cost
     from collections import defaultdict
+
+    from pricing import row_cost
+    from scanner import scan
     rows = scan()["rows"]
     agg = defaultdict(lambda: {"cost": 0.0, "tok": 0, "sessions": set()})
     for r in rows:

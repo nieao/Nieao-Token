@@ -143,7 +143,7 @@ def diagnose(a: dict) -> dict:
             findings.append({
                 "code": "opus_heavy", "severity": "warn", "lever": "模型档",
                 "title": f"Opus 承担 {opus_share}% 成本（${opus_cost:.2f}）",
-                "detail": f"Opus 单价高（input 约 sonnet 1.7×、haiku 5×）。若其中含扫描/批量/格式转换等机械活，属可降级。",
+                "detail": "Opus 单价高（input 约 sonnet 1.7×、haiku 5×）。若其中含扫描/批量/格式转换等机械活，属可降级。",
                 "suggestion": "按你的模型选择规则：扫描/标注/批量转换用 haiku，中等理解用 sonnet，仅设计/架构判断留 opus。",
                 "est_saving": est,
             })
@@ -179,7 +179,7 @@ def diagnose(a: dict) -> dict:
         findings.append({
             "code": "read_heavy", "severity": "info", "lever": "结构",
             "title": f"读多产出少（输出/输入={oir}）",
-            "detail": f"输入远大于输出，多半是大量文件/命令输出灌进上下文。",
+            "detail": "输入远大于输出，多半是大量文件/命令输出灌进上下文。",
             "suggestion": "用更窄的 Read（指定行范围）或 Grep 替代整文件读，减少 tool_result 体积。",
         })
 
@@ -198,6 +198,7 @@ def diagnose(a: dict) -> dict:
 
 if __name__ == "__main__":
     import sys
+
     from analyzer import analyze_session, list_sessions
     sid = sys.argv[1] if len(sys.argv) > 1 else list_sessions(limit=1)[0]["session"]
     a = analyze_session(sid)

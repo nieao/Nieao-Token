@@ -14,12 +14,11 @@ import uvicorn
 from fastapi import FastAPI, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-
-from scanner import scan
-from pricing import row_cost
-from monitor.watcher import Watcher
 from monitor.alerter import send_alert
 from monitor.detectors import AlertConfig
+from monitor.watcher import Watcher
+from pricing import row_cost
+from scanner import scan
 
 PORT = 8265
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
@@ -43,6 +42,7 @@ def _do_scan(force: bool = False):
 # ── 实时监控 watcher（独立于聚合看板）──
 # ALERT_ENABLED 为假时只监控不发飞书（本地调试用）
 import os as _os
+
 _ALERT_ENABLED = _os.environ.get("NIEAO_ALERT", "1") != "0"
 _watcher = Watcher(
     cfg=AlertConfig(),

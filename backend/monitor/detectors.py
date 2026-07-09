@@ -10,14 +10,14 @@
 SessionMonitor 自带同类告警冷却，避免每个 tick 重复推送。
 """
 
+import os as _os
+import sys as _sys
 import time as _time
 from collections import deque
 from dataclasses import dataclass, field
 
-import os as _os
-import sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))  # backend/ 进 path
-from pricing import row_cost               # 复用看板计价，口径一致
+from pricing import row_cost  # 复用看板计价，口径一致
 
 
 @dataclass
@@ -218,6 +218,7 @@ if __name__ == "__main__":
     # 回放真实会话：喂全量事件，看命中哪些告警（校准阈值 + 看误报）
     import sys
     from pathlib import Path
+
     from tail import tail_events
 
     p = Path(sys.argv[1]) if len(sys.argv) > 1 else None

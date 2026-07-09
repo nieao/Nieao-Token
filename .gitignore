@@ -22,6 +22,10 @@ venv/
 # 规划过程文件
 .plan/
 
+# 个人数据 / 会话记录（含真实 token 使用数据，不入库）
+reports/
+会话记录-*.md
+
 # 系统
 .DS_Store
 Thumbs.db

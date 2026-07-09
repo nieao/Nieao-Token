@@ -78,8 +78,9 @@ def row_cost(row: dict) -> tuple[float, bool]:
 
 if __name__ == "__main__":
     # 冒烟：真实全量数据算总费用
-    from scanner import scan
     from collections import defaultdict
+
+    from scanner import scan
 
     rows = scan()["rows"]
     by_model = defaultdict(lambda: {"cost": 0.0, "msgs": 0})

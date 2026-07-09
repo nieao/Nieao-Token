@@ -1,0 +1,12 @@
+# ruff 代码检查配置
+line-length = 120
+target-version = "py310"
+
+[lint]
+select = ["E", "F", "W", "I"]
+# 豁免：E501 交给 line-length；E701/E702 是本项目刻意的紧凑单行风格；
+# E402 是 monitor 模块必需的 sys.path 前置 import；F841 个别占位变量。
+ignore = ["E501", "E701", "E702", "E402", "F841"]
+
+[lint.per-file-ignores]
+"backend/tests/*" = ["E402"]
