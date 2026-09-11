@@ -1,7 +1,7 @@
 """模型价格表与费用计算 — $/MTok
 
 价格来源：Anthropic 官方定价页 platform.claude.com/docs/en/about-claude/pricing
-（2026-07-03 调研核对，含 5 分钟/1 小时缓存写分价）。
+（2026-09-11 复核：补 opus-5 档、fable/mythos-5.1 缓存读 0.025x、sonnet-5 定为恒 $2/$10）。
 
 费用公式（每聚合行）：
   cost = input·p_in + output·p_out + (cache_w − cache_w1h)·p_w5 + cache_w1h·p_w1h + cache_r·p_read   （均 /1e6）
@@ -10,20 +10,22 @@
 `<synthetic>` 是错误占位模型，不计价。
 """
 
-from datetime import date
 
 # 前缀 → (input, output, cache_write_5m, cache_write_1h, cache_read)
 # 注意顺序无关：匹配时按前缀长度降序，避免 opus-4-1 被 opus-4 误吞
 _PRICES: dict[str, tuple[float, float, float, float, float]] = {
+    "claude-fable-5-1":          (10.0, 50.0, 12.50, 20.0, 0.25),   # 5.1 缓存读 0.025x = $0.25
+    "claude-mythos-5-1":         (10.0, 50.0, 12.50, 20.0, 0.25),
     "claude-fable-5":            (10.0, 50.0, 12.50, 20.0, 1.00),
     "claude-mythos-5":           (10.0, 50.0, 12.50, 20.0, 1.00),
+    "claude-opus-5":             (5.0, 25.0, 6.25, 10.0, 0.50),
     "claude-opus-4-8":           (5.0, 25.0, 6.25, 10.0, 0.50),
     "claude-opus-4-7":           (5.0, 25.0, 6.25, 10.0, 0.50),
     "claude-opus-4-6":           (5.0, 25.0, 6.25, 10.0, 0.50),
     "claude-opus-4-5":           (5.0, 25.0, 6.25, 10.0, 0.50),
     "claude-opus-4-1":           (15.0, 75.0, 18.75, 30.0, 1.50),
     "claude-opus-4-2":           (15.0, 75.0, 18.75, 30.0, 1.50),   # claude-opus-4-20250514
-    "claude-sonnet-5":           (2.0, 10.0, 2.50, 4.0, 0.20),      # 介绍价，2026-09-01 起切标准价
+    "claude-sonnet-5":           (2.0, 10.0, 2.50, 4.0, 0.20),      # 官方定为标准价（原定 9-01 涨至 $3/$15 已取消）
     "claude-sonnet-4-6":         (3.0, 15.0, 3.75, 6.0, 0.30),
     "claude-sonnet-4-5":         (3.0, 15.0, 3.75, 6.0, 0.30),
     "claude-sonnet-4-2":         (3.0, 15.0, 3.75, 6.0, 0.30),      # claude-sonnet-4-20250514
@@ -32,10 +34,6 @@ _PRICES: dict[str, tuple[float, float, float, float, float]] = {
     "claude-haiku-4-5":          (1.0, 5.0, 1.25, 2.0, 0.10),
     "claude-3-5-haiku":          (0.80, 4.0, 1.00, 1.60, 0.08),
 }
-
-# sonnet-5 标准价（2026-09-01 起）
-_SONNET5_STD = (3.0, 15.0, 3.75, 6.0, 0.30)
-_SONNET5_SWITCH = date(2026, 9, 1)
 
 # 未知模型 fallback（sonnet 档），结果标 estimated
 _FALLBACK = (3.0, 15.0, 3.75, 6.0, 0.30)
@@ -50,14 +48,7 @@ def price_of(model: str, row_date: str = "") -> tuple[tuple[float, ...], bool]:
         return (0.0, 0.0, 0.0, 0.0, 0.0), True
     for prefix in _ORDERED:
         if model.startswith(prefix):
-            p = _PRICES[prefix]
-            if prefix == "claude-sonnet-5" and row_date:
-                try:
-                    if date.fromisoformat(row_date) >= _SONNET5_SWITCH:
-                        p = _SONNET5_STD
-                except ValueError:
-                    pass
-            return p, True
+            return _PRICES[prefix], True
     return _FALLBACK, False
 
 

@@ -21,13 +21,27 @@ def test_longest_prefix_not_swallowed():
     assert p8 == (5.0, 25.0, 6.25, 10.0, 0.50)
 
 
-def test_sonnet5_date_switch():
-    intro, _ = pricing.price_of("claude-sonnet-5")
-    assert intro == (2.0, 10.0, 2.50, 4.0, 0.20)
-    after, _ = pricing.price_of("claude-sonnet-5", "2026-10-01")
-    assert after == (3.0, 15.0, 3.75, 6.0, 0.30)
-    before, _ = pricing.price_of("claude-sonnet-5", "2026-08-01")
-    assert before == (2.0, 10.0, 2.50, 4.0, 0.20)
+def test_sonnet5_flat_price():
+    # 官方确认 $2/$10 为标准价，原定 9-01 涨价已取消 → 不随日期变
+    std = (2.0, 10.0, 2.50, 4.0, 0.20)
+    assert pricing.price_of("claude-sonnet-5")[0] == std
+    assert pricing.price_of("claude-sonnet-5", "2026-10-01")[0] == std
+    assert pricing.price_of("claude-sonnet-5", "2026-08-01")[0] == std
+
+
+def test_opus5_exact_opus_tier():
+    # opus-5 必须落 opus 档（$5/$25），不得掉进 fallback 的 sonnet 档
+    p, exact = pricing.price_of("claude-opus-5")
+    assert exact is True
+    assert p == (5.0, 25.0, 6.25, 10.0, 0.50)
+
+
+def test_fable51_cache_read_cheaper():
+    # fable-5-1 缓存读 0.025x = $0.25，且最长前缀不被 fable-5 吞
+    p51, _ = pricing.price_of("claude-fable-5-1")
+    assert p51 == (10.0, 50.0, 12.50, 20.0, 0.25)
+    p5, _ = pricing.price_of("claude-fable-5")
+    assert p5[4] == 1.00
 
 
 def test_unknown_model_fallback_estimated():
